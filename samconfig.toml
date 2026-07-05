@@ -1,0 +1,15 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "horcrux-hunt"
+resolve_s3 = true
+s3_prefix = "horcrux-hunt"
+region = "us-west-2"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+disable_rollback = true
+parameter_overrides = "DynamoTableName=\"horcrux-hunt-game-state\" ModelId=\"us.anthropic.claude-sonnet-4-20250514-v1:0\" UseStrands=\"true\" LogLevel=\"INFO\""
+image_repositories = []
+
+[default.global.parameters]
+region = "us-west-2"

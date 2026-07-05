@@ -1,0 +1,187 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Horcrux Hunt — Harry Agent Lambda deployment.
+  Deploys the Strands SDK-based Harry Agent as a Lambda function
+  invoked by the Game Engine each turn.
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: python3.13
+
+Parameters:
+  DynamoTableName:
+    Type: String
+    Default: horcrux-hunt-game-state
+    Description: Name of the DynamoDB table storing game state.
+  ModelId:
+    Type: String
+    Default: ""
+    Description: >
+      Optional Bedrock / Strands model identifier.
+      Leave empty to use the Strands SDK default model.
+  UseStrands:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: >
+      Set to "false" to disable the Strands agent and use the
+      deterministic heuristic fallback instead.
+  LogLevel:
+    Type: String
+    Default: INFO
+    AllowedValues:
+      - DEBUG
+      - INFO
+      - WARNING
+      - ERROR
+    Description: Python logging level for the Lambda function.
+
+Resources:
+  HarryAgentFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.13
+    Properties:
+      FunctionName: horcrux-hunt-harry-agent
+      Description: Harry Agent — Strands SDK agent for Horcrux Hunt game.
+      Handler: harry_agent/lambda_handler.handler
+      CodeUri: .
+      Runtime: python3.13
+      Timeout: 30
+      MemorySize: 512
+      Architectures:
+        - x86_64
+      Environment:
+        Variables:
+          DYNAMO_TABLE_NAME: !Ref DynamoTableName
+          MODEL_ID: !Ref ModelId
+          USE_STRANDS: !Ref UseStrands
+          LOG_LEVEL: !Ref LogLevel
+      Policies:
+        # Read/write access to the game state DynamoDB table.
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DynamoTableName
+        # Read/write access to the analytics DynamoDB tables.
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GameSummaryTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TurnDetailTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref GameInsightsTable
+        # Allow Bedrock model invocation (required by Strands SDK).
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource: "*"
+
+  # DynamoDB table for game state (created only if it doesn't exist).
+  GameStateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    Properties:
+      TableName: !Ref DynamoTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: session_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: session_id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  # Analytics: Game Summary table (one record per completed game).
+  GameSummaryTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    Properties:
+      TableName: Horcrux_GT_GameSummary
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: game_id
+          AttributeType: S
+        - AttributeName: winner
+          AttributeType: S
+      KeySchema:
+        - AttributeName: game_id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      GlobalSecondaryIndexes:
+        - IndexName: WinnerIndex
+          KeySchema:
+            - AttributeName: winner
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  # Analytics: Turn Detail table (one record per turn per game).
+  TurnDetailTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    Properties:
+      TableName: Horcrux_GT_TurnDetail
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: game_id
+          AttributeType: S
+        - AttributeName: turn_number
+          AttributeType: "N"
+      KeySchema:
+        - AttributeName: game_id
+          KeyType: HASH
+        - AttributeName: turn_number
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  # Analytics: Game Insights table (derived insights per game).
+  GameInsightsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    Properties:
+      TableName: Horcrux_GT_GameInsights
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: game_id
+          AttributeType: S
+        - AttributeName: insight_type
+          AttributeType: S
+      KeySchema:
+        - AttributeName: game_id
+          KeyType: HASH
+        - AttributeName: insight_type
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+Outputs:
+  HarryAgentFunctionArn:
+    Description: ARN of the Harry Agent Lambda function.
+    Value: !GetAtt HarryAgentFunction.Arn
+  HarryAgentFunctionName:
+    Description: Name of the Harry Agent Lambda function.
+    Value: !Ref HarryAgentFunction
+  GameStateTableName:
+    Description: Name of the DynamoDB game state table.
+    Value: !Ref GameStateTable
+  GameSummaryTableName:
+    Description: Name of the Game Summary analytics table.
+    Value: !Ref GameSummaryTable
+  TurnDetailTableName:
+    Description: Name of the Turn Detail analytics table.
+    Value: !Ref TurnDetailTable
+  GameInsightsTableName:
+    Description: Name of the Game Insights analytics table.
+    Value: !Ref GameInsightsTable
