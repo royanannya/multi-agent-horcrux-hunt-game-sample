@@ -32,8 +32,8 @@ Two AI agents compete in an imperfect-information game inspired by the Harry Pot
 
 ```
 ┌─────────────┐     ┌──────────────┐     ┌─────────────────┐
-│  Streamlit  │────▶│  Game Engine │────▶│  DynamoDB State  │
-│     UI      │◀────│  (Orchestor) │◀────│     Store        │
+│  Streamlit  │────▶│  Game Engine │────▶│  DynamoDB State │
+│     UI      │◀────│  (Orchestor) │◀────│     Store       │
 └─────────────┘     └──────┬───────┘     └─────────────────┘
                            │
                     ┌──────┴───────┐
